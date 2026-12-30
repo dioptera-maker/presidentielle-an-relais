@@ -1,0 +1,44 @@
+# Recupere chaque semaine les donnees ouvertes de l'Assemblee nationale et les
+# publie dans la version "an-latest" du depot, ou presidentielle-france.fr les
+# telecharge (le serveur de l'Assemblee refuse l'hebergement du site).
+name: Relais Assemblee
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Telecharger les archives de l'Assemblee
+        run: |
+          set -e
+          UA="presidentielle-france.fr relais hebdomadaire (https://presidentielle-france.fr)"
+          curl -fsSL --retry 3 --retry-delay 30 --max-time 900 -A "$UA" -o Scrutins.json.zip \
+            https://data.assemblee-nationale.fr/static/openData/repository/17/loi/scrutins/Scrutins.json.zip
+          curl -fsSL --retry 3 --retry-delay 30 --max-time 900 -A "$UA" -o AMO10_deputes_actifs_mandats_actifs_organes.json.zip \
+            https://data.assemblee-nationale.fr/static/openData/repository/17/amo/deputes_actifs_mandats_actifs_organes/AMO10_deputes_actifs_mandats_actifs_organes.json.zip
+          for f in *.zip; do unzip -tq "$f"; done
+          ls -l *.zip
+
+      - name: Publier dans la version an-latest
+        run: |
+          set -e
+          gh release view an-latest >/dev/null 2>&1 || gh release create an-latest --title "Dernieres donnees de l'Assemblee" --notes "Mise a jour automatique chaque semaine."
+          gh release upload an-latest Scrutins.json.zip AMO10_deputes_actifs_mandats_actifs_organes.json.zip --clobber
+          gh release edit an-latest --notes "Derniere mise a jour : $(date -u '+%Y-%m-%d %H:%M UTC')"
+
+      - name: Noter la date (garde la tache planifiee active)
+        run: |
+          SHA=$(gh api "repos/$GH_REPO/contents/derniere-maj.txt" --jq .sha 2>/dev/null || true)
+          gh api -X PUT "repos/$GH_REPO/contents/derniere-maj.txt" -f message="Donnees du $(date -u +%F)" \
+            -f content="$(date -u '+%Y-%m-%d %H:%M UTC' | base64)" ${SHA:+-f sha=$SHA} >/dev/null
