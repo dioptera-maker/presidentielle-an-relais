@@ -27,8 +27,10 @@ jobs:
             https://data.assemblee-nationale.fr/static/openData/repository/17/loi/scrutins/Scrutins.json.zip
           curl -fsSL --retry 3 --retry-delay 30 --max-time 900 -A "$UA" -o AMO10_deputes_actifs_mandats_actifs_organes.json.zip \
             https://data.assemblee-nationale.fr/static/openData/repository/17/amo/deputes_actifs_mandats_actifs_organes/AMO10_deputes_actifs_mandats_actifs_organes.json.zip
-          for f in *.zip; do unzip -tq "$f"; done
           ls -l *.zip
+          file *.zip
+          head -c 400 Scrutins.json.zip | tr -c '[:print:]\n' '.'; echo
+          for f in *.zip; do unzip -tq "$f"; done
 
       - name: Publier dans la version an-latest
         run: |
